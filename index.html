@@ -18,6 +18,7 @@
 <meta property="og:locale" content="pt_BR">
 <meta name="twitter:card" content="summary_large_image">
 
+<link rel="preload" as="image" href="assets/monogram.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@400;500;600&family=Pinyon+Script&display=swap" rel="stylesheet">
@@ -39,13 +40,21 @@
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 body{
   font-family:'Cormorant SC',Georgia,serif; color:var(--ink);
-  background:url(assets/wood.jpg) center/cover no-repeat,
-    repeating-linear-gradient(90deg,#6b4a2f 0 14px,#5e4029 14px 29px,#73522f 29px 47px);
+  background:#5e4029;
   -webkit-tap-highlight-color:transparent;
 }
-.stage{position:fixed;inset:0;display:grid;place-items:center}
-.loader{position:fixed;inset:0;display:grid;place-items:center;color:#f3e7d3;letter-spacing:.3em;font-size:1rem;transition:opacity .6s}
-.ready .loader{opacity:0;pointer-events:none}
+.wood{position:fixed;inset:0;z-index:0;
+  background:url(assets/wood.jpg) center/cover no-repeat,
+    repeating-linear-gradient(90deg,#6b4a2f 0 14px,#5e4029 14px 29px,#73522f 29px 47px)}
+/* computador ou celular deitado: gira a madeira 90° para a veio ficar na horizontal */
+@media (orientation:landscape){
+  .wood{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg)}
+}
+.stage{position:fixed;inset:0;z-index:1;display:grid;place-items:center}
+.loader{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#fff;transition:opacity .9s ease,visibility 0s .9s}
+.loader img{width:min(24vw,110px);height:auto;animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.55}}
+.ready .loader{opacity:0;visibility:hidden;pointer-events:none}
 
 /* ============ CONVITE (9:18) ============ */
 .invite{
@@ -152,7 +161,9 @@ body{
 </style>
 </head>
 <body>
-<p class="loader">Carregando convite…</p>
+<div class="loader" id="loader"><img src="assets/monogram.png" alt="" onerror="this.remove()"></div>
+<div class="wood"></div>
+<audio id="music" src="assets/musica.mp3" preload="none" loop></audio>
 
 <main class="stage">
   <div class="invite" id="invite">
@@ -350,9 +361,22 @@ addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(1); if (e.key 
 [[zR, 1], [zL, -1]].forEach(([z, d]) => z.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(d); } }));
 
 /* ---------- abertura da lapela ---------- */
+const music = $('#music');
+function playMusic() {                      // chamada dentro do clique: navegadores só liberam áudio após um toque
+  try {
+    music.volume = 0; music.dataset.on = 1;
+    const p = music.play(); if (p) p.catch(() => {});
+    let v = 0; const t = setInterval(() => { v = Math.min(.7, v + .035); music.volume = v; if (v >= .7) clearInterval(t); }, 120);   // entra suave
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (!music.dataset.on) return;
+  document.hidden ? music.pause() : music.play().catch(() => {});
+});
 function open() {
   if (opened || invite.classList.contains('opening')) return;
   invite.classList.add('opening');
+  playMusic();
   setTimeout(() => { opened = true; invite.classList.add('opened'); startIdle(); }, 2700);
 }
 $('#seal').addEventListener('click', open);
@@ -361,11 +385,17 @@ $('#clique').addEventListener('click', open);
 /* ---------- carregamento e responsividade ---------- */
 measure(); show([0]);
 addEventListener('resize', () => { measure(); if (idleOn && reduce) idleFrame(performance.now()); });
-const imgs = ['assets/lapela.webp', 'assets/folha-principal.jpg', 'assets/paper-page.jpg'];
+const imgs = ['assets/monogram.png', 'assets/wood.jpg', 'assets/lapela.webp', 'assets/folha-principal.jpg', 'assets/paper-page.jpg', 'assets/couple.jpg'];
+const loadImg = u => new Promise(r => { const i = new Image(); i.src = u; (i.decode ? i.decode() : Promise.reject()).catch(() => {}).then(r); });   // decode(): imagem baixada E pronta para desenhar
+const pageLoaded = new Promise(r => document.readyState === 'complete' ? r() : addEventListener('load', r, { once: true }));
 Promise.race([
-  Promise.all(imgs.map(u => new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = u; }))).then(() => document.fonts && document.fonts.ready),
-  new Promise(r => setTimeout(r, 6000))
-]).then(() => { measure(); document.body.classList.add('ready'); });
+  Promise.all([...imgs.map(loadImg), pageLoaded, document.fonts ? document.fonts.ready : 0, new Promise(r => setTimeout(r, 700))]),   // mínimo 0,7 s para não piscar
+  new Promise(r => setTimeout(r, 8000))                                                                                              // limite de segurança: 8 s
+]).then(() => {
+  measure(); document.body.classList.add('ready');
+  setTimeout(() => $('#loader').remove(), 1200);
+  music.preload = 'auto'; music.load();      // só agora baixa a música, sem competir com as imagens
+});
 })();
 </script>
 </body>
